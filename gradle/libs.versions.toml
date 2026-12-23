@@ -20,6 +20,7 @@ androidx-lifecycle = "2.11.0"
 palette = "1.0.0"
 
 [libraries]
+pdfbox-android = "com.tom-roush:pdfbox-android:2.0.27.0"
 palette = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
 androidPluginForGradle = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 junit = "junit:junit:4.13.2"

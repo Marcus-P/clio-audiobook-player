@@ -11,6 +11,7 @@ enum class BottomSheetItem(
   @StringRes val titleRes: Int,
   val icon: ImageVector,
 ) {
+  CompanionPdf(StringsR.string.companion_pdf_title, ClioIcons.Book),
   Title(StringsR.string.book_edit_name_label, ClioIcons.Title),
   InternetCover(StringsR.string.book_edit_cover_internet, ClioIcons.Download),
   FileCover(StringsR.string.book_edit_cover_file, ClioIcons.Image),

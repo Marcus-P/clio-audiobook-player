@@ -266,4 +266,19 @@
     <string name="folder.mode.nested.title">Verschachtelte Ordner</string>
     <string name="library.folders.browse">Nach Ordnern stöbern</string>
     <string name="common.action.back">Zurück</string>
+    <string name="companion.pdf.title">PDF-Begleitmaterial</string>
+    <string name="companion.pdf.original">Original</string>
+    <string name="companion.pdf.reading">Leseansicht</string>
+    <string name="companion.pdf.empty">Kein PDF-Begleitmaterial gefunden.</string>
+    <string name="companion.pdf.error">Dieses PDF konnte nicht geöffnet werden.</string>
+    <string name="companion.pdf.no_text">Die Leseansicht ist für diese Seite nicht verfügbar. Das Original wird angezeigt.</string>
+    <string name="companion.pdf.page">Seite %1$d von %2$d</string>
+    <string name="companion.pdf.previous">Vorherige Seite</string>
+    <string name="companion.pdf.next">Nächste Seite</string>
+    <string name="companion.pdf.smaller">Kleinere Schrift</string>
+    <string name="companion.pdf.larger">Größere Schrift</string>
+    <string name="companion.pdf.image">Bild vergrößern</string>
+    <string name="companion.pdf.partial">Einige Formatierungen oder Abbildungen sind nur in der Originalansicht verfügbar.</string>
+    <string name="companion.pdf.zoom_out">Verkleinern</string>
+    <string name="companion.pdf.zoom_in">Vergrößern</string>
 </resources>
