@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavEntry
+import de.clio.core.common.rootGraphAs
 import de.clio.core.documentfile.CachedDocumentFile
 import de.clio.core.documentfile.CompanionPdfFinder
 import de.clio.core.ui.icons.ClioIcons
@@ -72,15 +73,17 @@ import java.io.File
 import de.clio.core.strings.R as StringsR
 
 @ContributesTo(AppScope::class)
-interface CompanionPdfProvider {
+interface CompanionPdfGraph {
+  val companionPdfFinder: CompanionPdfFinder
+  val companionPdfNavigator: Navigator
 
   @Provides
   @IntoSet
-  fun companionPdfNavEntryProvider(
-    finder: CompanionPdfFinder,
-    navigator: Navigator,
-  ): NavEntryProvider<*> = NavEntryProvider<Destination.CompanionPdf> { destination ->
+  fun companionPdfNavEntryProvider(): NavEntryProvider<*> = NavEntryProvider<Destination.CompanionPdf> { destination ->
     NavEntry(destination) {
+      val graph = rootGraphAs<CompanionPdfGraph>()
+      val finder = remember(graph) { graph.companionPdfFinder }
+      val navigator = graph.companionPdfNavigator
       val documents by produceState<List<CachedDocumentFile>?>(null, destination.bookId) {
         value = try {
           finder.find(destination.bookId.toUri())
