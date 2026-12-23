@@ -37,7 +37,14 @@ jobs:
       - name: Check locale config
         run: ./scripts/check_locale_config.main.kts
       - name: Tests + Formatting + Build
-        run: ./gradlew voiceUnitTest lintKotlin :app:assembleFreeDebug
+        run: ./gradlew --no-scan voiceUnitTest lintKotlin :app:assembleFreeDebug
+      - name: Upload free debug APK
+        if: success() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: clio-free-debug-apk
+          path: app/build/outputs/apk/free/debug/*.apk
+          if-no-files-found: error
       - name: Publish JUnit Report
         uses: mikepenz/action-junit-report@v6
         if: always()

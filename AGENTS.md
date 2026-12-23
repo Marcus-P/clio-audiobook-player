@@ -52,6 +52,7 @@
 - Make the smallest change that satisfies the request and fits the existing module boundary.
 - Prefer existing project patterns, fakes, stores, dispatchers, DI modules, and UI components over new abstractions.
 - Keep functions small and names clear. Avoid comments unless they explain a non-obvious reason, workaround, or side effect.
+- Explicitly follow the immediate Clio upstream’s coding style and established naming, architecture, Compose, DI, and testing patterns. Match the surrounding upstream code before introducing a new pattern.
 - Follow existing formatting; git hooks may handle formatting locally, but CI runs `lintKotlin`. Do not reformat unrelated files.
 - Do not touch signing, release, Fastlane, CI, dependency upgrades, or large generated assets unless the task requires it.
 

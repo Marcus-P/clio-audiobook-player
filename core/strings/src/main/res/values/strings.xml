@@ -476,4 +476,19 @@
     <string name="folder.mode.nested.title">Nested folders</string>
     <string name="library.folders.browse">Browse by folder</string>
     <string name="common.action.back">Back</string>
+    <string name="companion_pdf_title">Companion PDF</string>
+    <string name="companion_pdf_original">Original</string>
+    <string name="companion_pdf_reading">Reading view</string>
+    <string name="companion_pdf_empty">No companion PDF found.</string>
+    <string name="companion_pdf_error">Unable to open this PDF.</string>
+    <string name="companion_pdf_no_text">This page has no extractable text. Showing the original.</string>
+    <string name="companion_pdf_page">Page %1$d of %2$d</string>
+    <string name="companion_pdf_previous">Previous page</string>
+    <string name="companion_pdf_next">Next page</string>
+    <string name="companion_pdf_smaller">Smaller text</string>
+    <string name="companion_pdf_larger">Larger text</string>
+    <string name="companion_pdf_image">Enlarge image</string>
+    <string name="companion_pdf_partial">Some layout or illustrations may only be available in the original view.</string>
+    <string name="companion_pdf_zoom_out">Zoom out</string>
+    <string name="companion_pdf_zoom_in">Zoom in</string>
 </resources>
