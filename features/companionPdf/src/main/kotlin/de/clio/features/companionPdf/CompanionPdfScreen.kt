@@ -142,9 +142,10 @@ private fun CompanionPdfScreen(
           items(files, key = { it.uri.toString() }) { entry ->
             ListItem(
               modifier = Modifier.clickable { selected = entry.uri.toString() },
-              headlineContent = { Text(entry.name.orEmpty()) },
               leadingContent = { Icon(ClioIcons.Book, contentDescription = null) },
-            )
+            ) {
+              Text(text = entry.name.orEmpty())
+            }
           }
         }
       }
@@ -350,7 +351,7 @@ private fun ZoomableImage(
         value.x.coerceIn(-width * (scale - 1f) / 2f, width * (scale - 1f) / 2f),
         value.y.coerceIn(-height * (scale - 1f) / 2f, height * (scale - 1f) / 2f),
       )
-      val transform = rememberTransformableState { zoom, pan, _ ->
+      val transform = rememberTransformableState { _, zoom, pan, _ ->
         scale = (scale * zoom).coerceIn(1f, 5f)
         offset = clampOffset(offset + pan)
       }
