@@ -8,7 +8,15 @@ on:
         description: 'Exact 40-character commit SHA to test'
         required: true
         type: string
-        default: '3f520c0a3f297f066eb6436bfc551833f643ad58'
+        default: 'cd639042751e5b8e195fcb4d59747bb37fb657ec'
+      mode:
+        description: 'Lint diagnostics only, or full APK verification'
+        required: true
+        type: choice
+        default: lint-only
+        options:
+          - lint-only
+          - full
 
 permissions:
   contents: read
@@ -67,18 +75,32 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-$platform/android.jar"
 
       - name: Check locale configuration
+        if: inputs.mode == 'full'
         run: ./scripts/check_locale_config.main.kts
 
+      - name: Record dependencies for lint diagnostics
+        if: inputs.mode == 'lint-only'
+        run: |
+          mkdir -p fork-diagnostics
+          ./gradlew --no-scan --console=plain :app:dependencies --configuration freeDebugRuntimeClasspath > fork-diagnostics/runtime-dependencies.txt
+
+      - name: Android lint only
+        if: inputs.mode == 'lint-only'
+        run: ./gradlew --no-scan --console=plain :app:lintFreeDebug
+
       - name: Unit tests, lint, formatting and free debug APK
+        if: inputs.mode == 'full'
         run: ./gradlew --no-scan --console=plain voiceUnitTest lintKotlin :app:lintFreeDebug :app:assembleFreeDebug
 
       - name: Record actual runtime dependencies
+        if: inputs.mode == 'full'
         run: |
           mkdir -p fork-test-output
           ./gradlew --no-scan --console=plain :app:dependencies --configuration freeDebugRuntimeClasspath > fork-test-output/runtime-dependencies.txt
           cat fork-test-output/runtime-dependencies.txt
 
       - name: Verify reviewed PDF dependencies and APK notices
+        if: inputs.mode == 'full'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -126,6 +148,7 @@ jobs:
           PY
 
       - name: Record signing and provide source alongside test APK
+        if: inputs.mode == 'full'
         shell: bash
         run: |
           apk="fork-test-output/Clio-fork-free-debug.apk"
@@ -150,6 +173,7 @@ jobs:
           echo "Free debug APK, source archive, runtime dependencies and checksums prepared." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload single test bundle
+        if: inputs.mode == 'full'
         uses: actions/upload-artifact@v7
         with:
           name: clio-fork-test-${{ steps.source.outputs.short_sha }}
@@ -157,3 +181,64 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+      # Keep diagnostics even on failure; never turn a failed check into a successful build.
+      - name: Collect diagnostic reports
+        id: diagnostics
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && (inputs.mode == 'lint-only' || failure()) }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import shutil
+          from pathlib import Path
+
+          root = Path.cwd()
+          output = root / "fork-diagnostics"
+          output.mkdir(exist_ok=True)
+          (output / "source.txt").write_text(os.environ["REQUESTED_SHA"] + "\n")
+
+          def copy_report(path):
+              if path.is_file():
+                  target = output / path.relative_to(root)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(path, target)
+              elif path.is_dir():
+                  shutil.copytree(path, output / path.relative_to(root), dirs_exist_ok=True)
+
+          for directory, dirs, _ in os.walk(root):
+              dirs[:] = [d for d in dirs if d not in {".git", ".gradle", "fork-diagnostics", "fork-test-output"}]
+              if "build" not in dirs:
+                  continue
+              dirs.remove("build")
+              build = Path(directory) / "build"
+              for pattern in (
+                  "reports/lint-results*",
+                  "intermediates/lint_intermediate_text_report/**/lint-results*.txt",
+                  "test-results/**/*.xml",
+                  "reports/tests",
+                  "reports/problems",
+              ):
+                  for report in build.glob(pattern):
+                      copy_report(report)
+
+          for report in sorted(output.glob("app/build/intermediates/lint_intermediate_text_report/**/lint-results*.txt")):
+              print(f"\n--- {report.relative_to(output)} ---")
+              print(report.read_text(errors="replace"))
+
+          runtime_graph = root / "fork-test-output/runtime-dependencies.txt"
+          if runtime_graph.is_file():
+              shutil.copy2(runtime_graph, output / "runtime-dependencies.txt")
+          PY
+        env:
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+
+      - name: Upload diagnostics
+        if: ${{ !cancelled() && steps.diagnostics.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: clio-fork-diagnostics-${{ steps.source.outputs.short_sha }}
+          path: fork-diagnostics/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 6
