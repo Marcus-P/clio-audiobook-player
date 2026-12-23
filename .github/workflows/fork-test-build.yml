@@ -1,0 +1,153 @@
+name: Fork test APK
+
+# Deliberately fork-only and manual. Run from main, build an exact source commit.
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: 'Exact 40-character commit SHA to test'
+        required: true
+        type: string
+        default: '3f520c0a3f297f066eb6436bfc551833f643ad58'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-test-apk
+  cancel-in-progress: false
+
+jobs:
+  test-build:
+    if: github.repository == 'Marcus-P/clio-audiobook-player' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Validate source revision
+        shell: bash
+        env:
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+        run: |
+          [[ "$REQUESTED_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "Enter an exact lowercase 40-character Git commit SHA."
+            exit 1
+          }
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+
+      - name: Verify checked out source
+        id: source
+        shell: bash
+        env:
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$REQUESTED_SHA"
+          echo "short_sha=${actual:0:12}" >> "$GITHUB_OUTPUT"
+          echo "Source: $actual" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: ./.github/actions/build_setup
+
+      - name: Ensure project Android SDK is installed
+        shell: bash
+        run: |
+          sdk="$(awk -F'"' '/^sdk-compile / {print $2}' gradle/libs.versions.toml)"
+          [[ "$sdk" =~ ^[0-9]+$ ]]
+          if [[ ! -f "$ANDROID_HOME/platforms/android-$sdk/android.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$sdk"
+          fi
+
+      - name: Check locale configuration
+        run: ./scripts/check_locale_config.main.kts
+
+      - name: Unit tests, lint, formatting and free debug APK
+        run: ./gradlew --no-scan --console=plain voiceUnitTest lintKotlin :app:lintFreeDebug :app:assembleFreeDebug
+
+      - name: Record actual runtime dependencies
+        run: |
+          mkdir -p fork-test-output
+          ./gradlew --no-scan --console=plain :app:dependencies --configuration freeDebugRuntimeClasspath > fork-test-output/runtime-dependencies.txt
+          cat fork-test-output/runtime-dependencies.txt
+
+      - name: Verify reviewed PDF dependencies and APK notices
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import shutil
+          import zipfile
+          graph = Path("fork-test-output/runtime-dependencies.txt").read_text()
+          if re.search(r"\bFAILED\b", graph):
+              raise SystemExit("Unresolved dependencies: inspect the runtime graph.")
+          apks = list(Path("app/build/outputs/apk/free/debug").glob("*.apk"))
+          if len(apks) != 1:
+              raise SystemExit(f"Expected one free debug APK, got {len(apks)}")
+          apk = apks[0]
+          expected = {
+              "com.tom-roush:pdfbox-android": "2.0.27.0",
+              "org.bouncycastle:bcprov-jdk15to18": "1.72",
+              "org.bouncycastle:bcpkix-jdk15to18": "1.72",
+              "org.bouncycastle:bcutil-jdk15to18": "1.72",
+          }
+          if "com.tom-roush:pdfbox-android" in graph:
+              for coordinate, approved in expected.items():
+                  rows = re.findall(re.escape(coordinate) + r":([^\s]+)(?: -> ([^\s]+))?", graph)
+                  actual = {selected or requested for requested, selected in rows}
+                  if actual != {approved}:
+                      raise SystemExit(f"Dependency needs review: {coordinate}: {actual}")
+              notices = [
+                  "bouncycastle/LICENSE.html", "bouncycastle/LICENSE.txt",
+                  "liberation-fonts/LICENSE.txt",
+                  "pdfbox-android/Adobe-Glyph-List-NOTICE.txt",
+                  "pdfbox-android/Adobe-Zapf-Dingbats-NOTICE.txt",
+                  "pdfbox-android/LICENSE.txt", "pdfbox-android/NOTICE.txt",
+                  "unicode/LICENSE-2017.txt",
+              ]
+              with zipfile.ZipFile(apk) as archive:
+                  for notice in notices:
+                      path = "assets/third_party/" + notice
+                      if path not in archive.namelist():
+                          raise SystemExit(f"Missing packaged notice: {path}")
+                      original = Path("app/src/main") / path
+                      if archive.read(path) != original.read_bytes():
+                          raise SystemExit(f"Packaged notice differs: {path}")
+              print("Reviewed PDF dependency versions and packaged notice files verified.")
+          shutil.copy2(apk, "fork-test-output/Clio-fork-free-debug.apk")
+          PY
+
+      - name: Record signing and provide source alongside test APK
+        shell: bash
+        run: |
+          apk="fork-test-output/Clio-fork-free-debug.apk"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$signer"
+          "$signer" verify --print-certs "$apk" > fork-test-output/signing-certificate.txt
+          git archive --format=tar.gz --output=fork-test-output/corresponding-project-source.tar.gz HEAD
+          cp LICENSE.md fork-test-output/LICENSE.md
+          actual="$(git rev-parse HEAD)"
+          {
+            echo "Unofficial fork: test build only, not an upstream release."
+            echo "Source: https://github.com/${{ github.repository }}/tree/$actual"
+            echo "Commit: $actual"
+            echo "Exact project source is included; dependency provenance is in the runtime graph and project documentation."
+            echo "Debug-signed APK; a later runner can use a different debug signing key."
+            echo "Install only on a test device. No upstream endorsement."
+          } > fork-test-output/BUILD-INFO.txt
+          (
+            cd fork-test-output
+            sha256sum Clio-fork-free-debug.apk corresponding-project-source.tar.gz > SHA256SUMS.txt
+          )
+          echo "Free debug APK, source archive, runtime dependencies and checksums prepared." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload single test bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: clio-fork-test-${{ steps.source.outputs.short_sha }}
+          path: fork-test-output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
