@@ -23,6 +23,7 @@ internal fun OverflowMenu(
   skipSilence: Boolean,
   onSkipSilenceClick: () -> Unit,
   onVolumeBoostClick: () -> Unit,
+  onCompanionPdfClick: () -> Unit,
   tint: Color = MaterialTheme.colorScheme.onSurface,
 ) {
   Box {
@@ -42,6 +43,14 @@ internal fun OverflowMenu(
       expanded = expanded,
       onDismissRequest = { expanded = false },
     ) {
+      DropdownMenuItem(
+        onClick = {
+          expanded = false
+          onCompanionPdfClick()
+        },
+        text = { Text(stringResource(R.string.companion_pdf_title)) },
+        leadingIcon = { Icon(ClioIcons.Book, contentDescription = null) },
+      )
       DropdownMenuItem(
         onClick = {
           expanded = false

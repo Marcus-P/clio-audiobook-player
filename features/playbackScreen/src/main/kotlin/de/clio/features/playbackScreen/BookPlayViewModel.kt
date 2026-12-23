@@ -584,6 +584,10 @@ class BookPlayViewModel(
     player.setEqualizer(flatBands)
   }
 
+  fun onCompanionPdfClick() {
+    navigator.goTo(Destination.CompanionPdf(bookId))
+  }
+
   fun onBookmarkClick() {
     navigator.goTo(Destination.Bookmarks(bookId))
   }

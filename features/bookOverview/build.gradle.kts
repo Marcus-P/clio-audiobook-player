@@ -7,6 +7,7 @@
 dependencies {
   implementation(projects.navigation)
   implementation(projects.core.common)
+  implementation(projects.core.documentfile)
   implementation(projects.core.search)
   implementation(projects.core.ui)
   implementation(projects.core.strings)

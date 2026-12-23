@@ -39,6 +39,7 @@ internal fun BookPlayAppBar(
   onQueueClick: () -> Unit,
   onSleepTimerClick: () -> Unit,
   onBookmarkClick: () -> Unit,
+  onCompanionPdfClick: () -> Unit,
   onBookmarkLongClick: () -> Unit,
   onSpeedChangeClick: () -> Unit,
   onSkipSilenceClick: () -> Unit,
@@ -160,6 +161,7 @@ internal fun BookPlayAppBar(
       skipSilence = viewState.skipSilence,
       onSkipSilenceClick = onSkipSilenceClick,
       onVolumeBoostClick = onVolumeBoostClick,
+      onCompanionPdfClick = onCompanionPdfClick,
       tint = contentColor,
     )
   }
