@@ -56,9 +56,15 @@ jobs:
         run: |
           sdk="$(awk -F'"' '/^sdk-compile / {print $2}' gradle/libs.versions.toml)"
           [[ "$sdk" =~ ^[0-9]+$ ]]
-          if [[ ! -f "$ANDROID_HOME/platforms/android-$sdk/android.jar" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$sdk"
+          # API 37's base platform is published as 37.0, not 37.
+          platform="$sdk"
+          if [[ "$sdk" == "37" ]]; then
+            platform="37.0"
           fi
+          if [[ ! -f "$ANDROID_HOME/platforms/android-$platform/android.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$platform"
+          fi
+          test -f "$ANDROID_HOME/platforms/android-$platform/android.jar"
 
       - name: Check locale configuration
         run: ./scripts/check_locale_config.main.kts
