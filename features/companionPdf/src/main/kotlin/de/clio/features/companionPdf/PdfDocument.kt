@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.ext.SdkExtensions
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import java.io.File
 import kotlin.math.sqrt
 
@@ -35,7 +37,7 @@ internal class PdfDocument(private val file: File) {
   fun render(index: Int): Bitmap = withRenderer(file, ::PdfRenderer) { renderer ->
     renderer.openPage(index).use { page ->
       val scale = 1800f / maxOf(page.width, page.height)
-      val bitmap = Bitmap.createBitmap(
+      val bitmap = createBitmap(
         (page.width * scale).toInt().coerceAtLeast(1),
         (page.height * scale).toInt().coerceAtLeast(1),
         Bitmap.Config.ARGB_8888,
@@ -119,8 +121,7 @@ private fun readImages(extract: () -> Sequence<Bitmap>): List<Bitmap> = try {
       pixels <= 1_000_000 -> bitmap
       else -> {
         val scale = sqrt(1_000_000.0 / pixels)
-        Bitmap.createScaledBitmap(
-          bitmap,
+        bitmap.scale(
           (bitmap.width * scale).toInt().coerceAtLeast(1),
           (bitmap.height * scale).toInt().coerceAtLeast(1),
           true,
