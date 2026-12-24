@@ -8,7 +8,7 @@ on:
         description: 'Exact 40-character commit SHA to test'
         required: true
         type: string
-        default: 'cd639042751e5b8e195fcb4d59747bb37fb657ec'
+        default: 'ac39685322478648214036f08ab0958747573854'
       mode:
         description: 'Lint diagnostics only, or full APK verification'
         required: true
@@ -99,7 +99,7 @@ jobs:
           ./gradlew --no-scan --console=plain :app:dependencies --configuration freeDebugRuntimeClasspath > fork-test-output/runtime-dependencies.txt
           cat fork-test-output/runtime-dependencies.txt
 
-      - name: Verify reviewed PDF dependencies and APK notices
+      - name: Verify removed PDF dependencies and APK notices
         if: inputs.mode == 'full'
         shell: bash
         run: |
@@ -115,35 +115,29 @@ jobs:
           if len(apks) != 1:
               raise SystemExit(f"Expected one free debug APK, got {len(apks)}")
           apk = apks[0]
-          expected = {
-              "com.tom-roush:pdfbox-android": "2.0.27.0",
-              "org.bouncycastle:bcprov-jdk15to18": "1.72",
-              "org.bouncycastle:bcpkix-jdk15to18": "1.72",
-              "org.bouncycastle:bcutil-jdk15to18": "1.72",
-          }
-          if "com.tom-roush:pdfbox-android" in graph:
-              for coordinate, approved in expected.items():
-                  rows = re.findall(re.escape(coordinate) + r":([^\s]+)(?: -> ([^\s]+))?", graph)
-                  actual = {selected or requested for requested, selected in rows}
-                  if actual != {approved}:
-                      raise SystemExit(f"Dependency needs review: {coordinate}: {actual}")
-              notices = [
-                  "bouncycastle/LICENSE.html", "bouncycastle/LICENSE.txt",
-                  "liberation-fonts/LICENSE.txt",
-                  "pdfbox-android/Adobe-Glyph-List-NOTICE.txt",
-                  "pdfbox-android/Adobe-Zapf-Dingbats-NOTICE.txt",
-                  "pdfbox-android/LICENSE.txt", "pdfbox-android/NOTICE.txt",
-                  "unicode/LICENSE-2017.txt",
-              ]
-              with zipfile.ZipFile(apk) as archive:
-                  for notice in notices:
-                      path = "assets/third_party/" + notice
-                      if path not in archive.namelist():
-                          raise SystemExit(f"Missing packaged notice: {path}")
-                      original = Path("app/src/main") / path
-                      if archive.read(path) != original.read_bytes():
-                          raise SystemExit(f"Packaged notice differs: {path}")
-              print("Reviewed PDF dependency versions and packaged notice files verified.")
+          removed = (
+              "com.tom-roush:pdfbox-android",
+              "org.bouncycastle:bcprov-jdk15to18",
+              "org.bouncycastle:bcpkix-jdk15to18",
+              "org.bouncycastle:bcutil-jdk15to18",
+          )
+          for coordinate in removed:
+              if coordinate in graph:
+                  raise SystemExit(f"Removed PDF dependency still present: {coordinate}")
+          old_notices = (
+              "bouncycastle/LICENSE.html", "bouncycastle/LICENSE.txt",
+              "liberation-fonts/LICENSE.txt",
+              "pdfbox-android/Adobe-Glyph-List-NOTICE.txt",
+              "pdfbox-android/Adobe-Zapf-Dingbats-NOTICE.txt",
+              "pdfbox-android/LICENSE.txt", "pdfbox-android/NOTICE.txt",
+              "unicode/LICENSE-2017.txt",
+          )
+          with zipfile.ZipFile(apk) as archive:
+              for notice in old_notices:
+                  path = "assets/third_party/" + notice
+                  if path in archive.namelist():
+                      raise SystemExit(f"Obsolete PDF dependency notice still packaged: {path}")
+          print("Removed PDF dependencies and obsolete packaged notice files are absent.")
           shutil.copy2(apk, "fork-test-output/Clio-fork-free-debug.apk")
           PY
 
