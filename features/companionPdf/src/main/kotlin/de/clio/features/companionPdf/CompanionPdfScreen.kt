@@ -176,7 +176,7 @@ private fun PdfReader(file: CachedDocumentFile) {
         temporary = copy
         val input = context.contentResolver.openInputStream(file.uri) ?: error("PDF unavailable")
         input.use { source -> copy.outputStream().use { output -> source.copyTo(output) } }
-        PdfDocument(context, copy)
+        PdfDocument(copy)
       }
       val count = withContext(Dispatchers.IO) { document.pageCount() }
       check(count > 0)
@@ -213,18 +213,21 @@ private fun PdfPages(
   document: PdfDocument,
   count: Int,
 ) {
-  var reading by rememberSaveable { mutableStateOf(false) }
+  var readingRequested by rememberSaveable { mutableStateOf(false) }
+  val reading = document.supportsReading && readingRequested
   var savedIndex by rememberSaveable { mutableIntStateOf(0) }
   val index = savedIndex.coerceIn(0, count - 1)
   var fontSize by rememberSaveable { mutableFloatStateOf(18f) }
   Column(Modifier.fillMaxSize()) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-      if (!reading) {
-        FilledTonalButton(onClick = { reading = false }) { Text(stringResource(StringsR.string.companion_pdf_original)) }
-        TextButton(onClick = { reading = true }) { Text(stringResource(StringsR.string.companion_pdf_reading)) }
-      } else {
-        TextButton(onClick = { reading = false }) { Text(stringResource(StringsR.string.companion_pdf_original)) }
-        FilledTonalButton(onClick = { reading = true }) { Text(stringResource(StringsR.string.companion_pdf_reading)) }
+    if (document.supportsReading) {
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        if (!reading) {
+          FilledTonalButton(onClick = { readingRequested = false }) { Text(stringResource(StringsR.string.companion_pdf_original)) }
+          TextButton(onClick = { readingRequested = true }) { Text(stringResource(StringsR.string.companion_pdf_reading)) }
+        } else {
+          TextButton(onClick = { readingRequested = false }) { Text(stringResource(StringsR.string.companion_pdf_original)) }
+          FilledTonalButton(onClick = { readingRequested = true }) { Text(stringResource(StringsR.string.companion_pdf_reading)) }
+        }
       }
     }
     if (reading) {

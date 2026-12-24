@@ -11,6 +11,5 @@ dependencies {
   implementation(projects.core.strings)
   implementation(projects.core.ui)
   implementation(projects.navigation)
-  implementation(libs.pdfbox.android)
   implementation(libs.navigation3.ui)
 }

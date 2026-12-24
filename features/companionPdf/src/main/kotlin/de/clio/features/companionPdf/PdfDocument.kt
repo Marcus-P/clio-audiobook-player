@@ -1,19 +1,15 @@
 package de.clio.features.companionPdf
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.PdfRendererPreV
+import android.graphics.pdf.component.PdfPageImageObject
+import android.os.Build
 import android.os.ParcelFileDescriptor
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import com.tom_roush.pdfbox.io.MemoryUsageSetting
-import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.pdmodel.PDResources
-import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
-import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
-import com.tom_roush.pdfbox.text.PDFTextStripper
+import android.os.ext.SdkExtensions
+import androidx.annotation.RequiresApi
 import java.io.File
-import kotlin.math.ceil
 import kotlin.math.sqrt
 
 internal data class ReadingPage(
@@ -21,14 +17,22 @@ internal data class ReadingPage(
   val images: List<Bitmap>,
 )
 
-internal class PdfDocument(
-  private val context: Context,
-  private val file: File,
-) {
+internal fun supportsPdfReading(
+  sdkInt: Int,
+  sExtensionVersion: Int,
+): Boolean = sdkInt >= 35 || (sdkInt >= 31 && sExtensionVersion >= 13)
 
-  fun pageCount(): Int = withRenderer { it.pageCount }
+internal class PdfDocument(private val file: File) {
 
-  fun render(index: Int): Bitmap = withRenderer { renderer ->
+  val supportsReading: Boolean
+    get() = supportsPdfReading(
+      sdkInt = Build.VERSION.SDK_INT,
+      sExtensionVersion = if (Build.VERSION.SDK_INT >= 31) SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) else 0,
+    )
+
+  fun pageCount(): Int = withRenderer(file, ::PdfRenderer) { it.pageCount }
+
+  fun render(index: Int): Bitmap = withRenderer(file, ::PdfRenderer) { renderer ->
     renderer.openPage(index).use { page ->
       val scale = 1800f / maxOf(page.width, page.height)
       val bitmap = Bitmap.createBitmap(
@@ -42,72 +46,88 @@ internal class PdfDocument(
     }
   }
 
-  fun read(index: Int): ReadingPage {
-    PDFBoxResourceLoader.init(context.applicationContext)
-    val memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(context.cacheDir)
-    return PDDocument.load(file, memory).use { document ->
-      val text = PDFTextStripper().apply {
-        startPage = index + 1
-        endPage = index + 1
-        sortByPosition = true
-        lineSeparator = " "
-        paragraphEnd = "\n\n"
-      }.getText(document).trim()
-      val images = if (text.isBlank()) {
-        emptyList()
+  fun read(index: Int): ReadingPage = when {
+    Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1 -> readPlatform(index)
+    Build.VERSION.SDK_INT >= 31 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 18 -> ExtensionPdfReader.read(file, index)
+    Build.VERSION.SDK_INT >= 35 -> readPlatform(index)
+    Build.VERSION.SDK_INT >= 31 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 13 -> ExtensionPdfReader.read(file, index)
+    else -> error("PDF reading mode unavailable")
+  }
+
+  @RequiresApi(35)
+  private fun readPlatform(index: Int): ReadingPage = withRenderer(file, ::PdfRenderer) { renderer ->
+    renderer.openPage(index).use { page ->
+      val text = page.textContents.joinToString("\n\n") { it.text }.trim()
+      val images = if (text.isNotBlank() && Build.VERSION.SDK_INT >= 36 &&
+        Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1
+      ) {
+        readImages {
+          page.pageObjects.asSequence().mapNotNull { (it.second as? PdfPageImageObject)?.bitmap }
+        }
       } else {
-        extractImages(document.getPage(index).resources)
+        emptyList()
       }
       ReadingPage(text, images)
     }
   }
+}
 
-  private fun <T> withRenderer(block: (PdfRenderer) -> T): T {
-    val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-    val renderer = try {
-      PdfRenderer(descriptor)
-    } catch (e: Exception) {
-      descriptor.close()
-      throw e
-    }
-    return renderer.use(block)
-  }
-
-  private fun extractImages(resources: PDResources?): List<Bitmap> {
-    val seen = mutableSetOf<Any>()
-    val images = mutableListOf<Bitmap>()
-
-    fun visit(
-      resources: PDResources?,
-      depth: Int,
-    ) {
-      if (resources == null || depth > 8 || images.size >= 8) return
-      for (name in resources.xObjectNames) {
-        if (images.size >= 8) return
-        val objectValue = try {
-          resources.getXObject(name) ?: continue
-        } catch (_: Exception) {
-          continue
-        }
-        if (!seen.add(objectValue.cosObject)) continue
-        when (objectValue) {
-          is PDFormXObject -> visit(objectValue.resources, depth + 1)
-          is PDImageXObject -> {
-            val pixels = objectValue.width.toLong() * objectValue.height
-            if (pixels <= 0 || pixels > 64_000_000) continue
-            val sample = ceil(sqrt(pixels / 1_000_000.0)).toInt().coerceAtLeast(1)
-            val bitmap = try {
-              objectValue.getImage(null, sample)
-            } catch (_: Exception) {
-              null
+private object ExtensionPdfReader {
+  fun read(
+    file: File,
+    index: Int,
+  ): ReadingPage {
+    if (Build.VERSION.SDK_INT >= 31 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 13) {
+      return withRenderer(file, ::PdfRendererPreV) { renderer ->
+        renderer.openPage(index).use { page ->
+          val text = page.textContents.joinToString("\n\n") { it.text }.trim()
+          val images = if (text.isNotBlank() && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 18) {
+            readImages {
+              page.pageObjects.asSequence().mapNotNull { (it.second as? PdfPageImageObject)?.bitmap }
             }
-            if (bitmap != null) images += bitmap
+          } else {
+            emptyList()
           }
+          ReadingPage(text, images)
         }
       }
     }
-
-    visit(resources, 0)
-    return images
+    error("PDF reading mode unavailable")
   }
+}
+
+private fun <T : AutoCloseable, R> withRenderer(
+  file: File,
+  create: (ParcelFileDescriptor) -> T,
+  block: (T) -> R,
+): R {
+  val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+  val renderer = try {
+    create(descriptor)
+  } catch (e: Exception) {
+    descriptor.close()
+    throw e
+  }
+  return renderer.use(block)
+}
+
+private fun readImages(extract: () -> Sequence<Bitmap>): List<Bitmap> = try {
+  extract().take(8).mapNotNull { bitmap ->
+    val pixels = bitmap.width.toLong() * bitmap.height
+    when {
+      pixels <= 0 || pixels > 64_000_000 -> null
+      pixels <= 1_000_000 -> bitmap
+      else -> {
+        val scale = sqrt(1_000_000.0 / pixels)
+        Bitmap.createScaledBitmap(
+          bitmap,
+          (bitmap.width * scale).toInt().coerceAtLeast(1),
+          (bitmap.height * scale).toInt().coerceAtLeast(1),
+          true,
+        )
+      }
+    }
+  }.toList()
+} catch (_: Exception) {
+  emptyList()
 }

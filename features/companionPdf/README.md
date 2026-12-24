@@ -1,49 +1,52 @@
-# Companion PDF (2026-12-23)
+# Companion PDF
 
 Open the companion material from a book's context menu or the playback overflow menu.
 Standalone books match PDFs in the same folder by basename (case-insensitive); directory
 books offer the PDFs directly in their book folder. Files remain in the selected document tree.
 This adds no permission, network request, account, storage schema, or playback-state mutation.
 
-Original mode uses Android PdfRenderer with page navigation, pinch/pan and zoom buttons.
-Reading mode extracts text in positional order and reflows it at the selected font size.
-Raster XObjects are shown after the text of their source page and can be opened in a zoomable
-dialog. Original mode is authoritative for tables, complex layouts, vector or inline graphics,
-and textless pages. No OCR. Image extraction is bounded to reduce bitmap allocation.
+## Android capabilities
+
+Original mode uses Android PdfRenderer with page navigation, pinch/pan and zoom buttons
+on every supported Android version. The reading-mode toggle is only shown when the
+system provides native text extraction. Capabilities are checked at runtime.
+
+| Capability | Required platform or SDK extension |
+| --- | --- |
+| Original view and zoom | All supported versions (Android 9 and newer) |
+| Reflowed text and adjustable font size | Android API 35 or S extension 13 (Android 12 and newer) |
+| Extracted raster images with zoom | Android API 36.1 or S extension 18 |
+
+Reading mode uses the platform's text order and displays supported raster images after
+the source page's text. The original view remains authoritative for tables, complex
+layouts, unsupported graphics and textless pages. No OCR. If text extraction fails or
+returns no text, the original page is shown. If image extraction is unavailable or fails,
+text remains readable. Displayed images are limited in number and scaled after extraction;
+the platform may allocate image data before this limit can be applied.
 PDFs may be cached temporarily for random access, then removed on leaving the reader.
 
-## Dependency and attribution
+## Dependencies and security
 
-PdfBox-Android 2.0.27.0: [release source](https://github.com/TomRoush/PdfBox-Android/tree/v2.0.27.0)
-and [Maven artifact and POM](https://central.sonatype.com/artifact/com.tom-roush/pdfbox-android/2.0.27.0).
-The inspected AAR has SHA-256 `30277f879cfd571db2a137582c95516a0d4ea6778e945519bc58ca93d57d88c7`.
+Only Android framework PDF APIs are used; no additional PDF parser or associated
+third-party libraries or resources are bundled by this feature. Android system and
+SDK extension security updates remain relevant. Android recommends a separate isolated
+process for rendering untrusted PDFs; this implementation retains the existing in-process
+architecture and makes no claim that arbitrary untrusted PDFs are safe.
 
-The following notices are retained in `app/src/main/assets/third_party/`:
-
-| Component | Terms / provenance |
-| --- | --- |
-| PdfBox-Android, PDFBox and FontBox | Apache-2.0 and upstream component-specific notices; exact LICENSE.txt and NOTICE.txt from the release tag |
-| Bouncy Castle bcprov, bcpkix and bcutil jdk15to18 1.72 | MIT-style license; release-tag LICENSE.html and the text of the runtime LICENSE.java constant |
-| Liberation Sans 2.1.5 | SIL Open Font License 1.1; exact [release LICENSE](https://github.com/liberationfonts/liberation-fonts/blob/2.1.5/LICENSE). The actual bundled TTF identifies the version, license and copyright holders. Font remains unmodified and under its own license; reserved font names remain protected. |
-| Adobe font metrics, CMaps and glyph lists | Component-specific redistribution terms and notices in the PDFBox release license and original resources; readable glyph-list notices also included |
-| Unicode Scripts-10.0.0.txt | Original 2017 copyright and license reference in the AAR; contemporaneous [Unicode copyright and permission notice](https://github.com/unicode-org/icu/blob/release-60-2/icu4c/LICENSE) |
-
-The names above identify source components and their attribution, not an affiliation,
-endorsement, app name or feature brand. No third-party logo or proprietary UI assets were added.
-The Apache-2.0 code can be included in GPLv3 software; bundled resources retain their own terms.
-
-The POM is not a resolved runtime dependency report. Check the actual Gradle resolved
-dependency graph, APK packaging and third-party notices before distributing a binary.
-This parser version and its dependencies are older; review their applicable security advisories
-and maintenance status. No embedded-file extraction, JavaScript execution or PDF signature
-verification is implemented. No claim is made that arbitrary untrusted PDFs are safe.
+See the Android API references for
+[PdfRenderer.Page](https://developer.android.com/reference/android/graphics/pdf/PdfRenderer.Page),
+[PdfRendererPreV.Page](https://developer.android.com/reference/android/graphics/pdf/PdfRendererPreV.Page)
+and [PdfRendererPreV](https://developer.android.com/reference/android/graphics/pdf/PdfRendererPreV).
 
 ## Verification
 
-Run the document association unit tests, free debug build and lint with the repository wrapper:
+Run the document association and capability unit tests, free debug build and lint with
+the repository wrapper:
 
-    ./gradlew :core:documentfile:testDebugUnitTest :app:assembleFreeDebug :app:lintFreeDebug
+    ./gradlew :core:documentfile:testDebugUnitTest :features:companionPdf:testDebugUnitTest :app:assembleFreeDebug :app:lintFreeDebug
 
-On a small Android device: play a book, open its matching PDF, switch modes, resize text,
-open/zoom an image, navigate to a textless page, close the PDF and verify unchanged playback.
-Also try an inaccessible, malformed or password-protected PDF and multiple PDFs in a book folder.
+On Android 9, verify original view, zoom and page navigation without a reading toggle.
+On devices with text extraction, switch modes, resize text, and navigate to a textless
+page. With image extraction available, open and zoom an image. Close the PDF and verify
+unchanged playback. Also try inaccessible, malformed or password-protected PDFs and
+multiple PDFs in a book folder.
